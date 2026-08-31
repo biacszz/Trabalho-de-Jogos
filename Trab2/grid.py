@@ -7,7 +7,7 @@ from abc import ABC, abstractmethod
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-KENNEY_DIR = os.path.join(BASE_DIR, "kenney_puzzle-pack-2", "PNG")
+KENNEY_DIR = os.path.join(BASE_DIR, "assets", "kenney_puzzle-pack-2", "PNG")
 
 TILE_PATHS = {
     "vazia":       "Back tiles/BackTile_17.png",
