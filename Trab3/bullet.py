@@ -1,61 +1,56 @@
-import pygame
-from abc import ABC, abstractmethod
-from util import colored_sprite, EventHandler
-
 
 import math
+import pygame
+from abc import ABC, abstractmethod
+from util import EventHandler, load_image_or_fallback
 
-def rotate(pos, angle, axis = (0,0)):
-    angle = math.radians(angle)
-    x, y = pos
-    ax, ay = axis
-
-    # Translate so axis is the origin
-    x -= ax
-    y -= ay
-
-    # Rotate
-    cos_a = math.cos(angle)
-    sin_a = math.sin(angle)
-
-    rx = x * cos_a - y * sin_a
-    ry = x * sin_a + y * cos_a
-
-    # Translate back
-    return rx + ax, ry + ay
-
-class Bullet (ABC):
-
-    def __init__(self, pos, angle = 0, radius = 16, life_time = None):
-        self.pos = pos
-        self.origin = pygame.Vector2(pos)
-        self.life_time = life_time
+class Bullet(ABC):
+    """Classe base pra qualquer projétil (do jogador ou de inimigo). Não
+    persegue nada — nasce com um ângulo fixo e voa reto até o tempo de vida
+    acabar (life_time) ou colidir com algo (ver collisions() em main.py)."""
+    def __init__(self, pos, angle, speed, life_time, radius, owner, sprite_path):
+        self.pos = pygame.Vector2(pos)
         self.angle = angle
-        self.elapsed = 0
+        self.speed = speed
+        self.life_time = life_time
         self.radius = radius
+        self.owner = owner   # "player" ou "enemy" — usado em collisions() pra saber quem pode acertar quem
+        self.elapsed = 0
+        self.sprite = load_image_or_fallback(sprite_path, (10, 28))
 
-        self.sprite = colored_sprite ((255, 0, 0), (self.radius*2, self.radius*2))
+    @property
+    def center(self):
+        # Existe só pra Bullet ter a mesma "interface" que os outros objetos
+        # (Enemy/Meteor usam .pos, mas o código de colisão em main.py chama
+        # .center pra bala) sem precisar duplicar o valor.
+        return self.pos
 
     def update(self, dt):
-
         self.elapsed += dt
-        if self.life_time and self.elapsed >= self.life_time:
-                self.destroy()       
-
-        self.pos = rotate(self.move(), self.angle)+self.origin
+        if self.elapsed >= self.life_time:
+            # A bala "expira" sozinha depois de um tempo, mesmo sem acertar
+            # nada — evita balas voando pra sempre fora da tela.
+            self.destroy()
+            return
+        direction = pygame.Vector2(math.cos(math.radians(self.angle)),
+                                   math.sin(math.radians(self.angle)))
+        self.pos += direction * self.speed * dt
 
     def draw(self, screen):
-        screen.blit(self.sprite, self.pos)
+        image = pygame.transform.rotate(self.sprite, -self.angle - 90)
+        screen.blit(image, image.get_rect(center=self.pos))
 
-    @abstractmethod
-    def move(self):
-        pass
+    def destroy(self):
+        EventHandler().notify("DestroyObj", self)
 
-    def destroy(self): # pede para deletar
-        EventHandler().notify("DestroyObj", self) # avisa o mundo que saiu da tela
+class PlayerBullet(Bullet):
+    # color_theme escolhe qual sprite de laser usar (o nome do arquivo é
+    # montado dinamicamente: "laserBlue01.png", "laserGreen01.png", etc.)
+    def __init__(self, pos, angle, speed=10, color_theme="Blue"):
+        super().__init__(pos, angle, speed, 75, 5, "player",
+                         f"Lasers/laser{color_theme}01.png")
 
-class sinBullet (Bullet):
-    # exemplo, façam algo mais rebuscado
-
-    def move(self):
-        return pygame.Vector2(self.elapsed, math.sin(self.elapsed/50)*50) 
+class EnemyBullet(Bullet):
+    def __init__(self, pos, angle, speed=5):
+        super().__init__(pos, angle, speed, 150, 6, "enemy",
+                         "Lasers/laserRed01.png")
